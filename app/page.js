@@ -2,20 +2,16 @@
 import React from "react";
 import Sidebar from "./Components/sidebar/Sidebar";
 import Home from "./Components/home/Home";
-import About from "./Components/about/About";
-import Resume from "./Components/resume/Resume";
-import Portfolio from "./Components/portfolio/Portfolio";
-import Contact from "./Components/contact/Contact";
+import Resume from "./Components/experience/Experience";
+import Portfolio from "./Components/projects/Projects";
 const page = () => {
   return (
     <>
       <Sidebar />
       <main className="main">
         <Home />
-        <About />
         <Resume />
         <Portfolio />
-        <Contact />
       </main>
     </>
   );

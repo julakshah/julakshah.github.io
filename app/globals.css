@@ -33,7 +33,7 @@
 
   /* ==Box Shadow==*/
 
-  --shadow: 0px 5px 20px 0px rgb(69 57 96 / 10%);
+  --shadow: none;
 
   /* ==Border Radius==*/
 
@@ -144,8 +144,7 @@ img {
 .btn {
   padding: 0.75rem 2rem;
   line-height: 1;
-  border-radius: 1.875rem;
-  box-shadow: 1.875rem;
+  border-radius: 1.2rem;
   border: 1px solid transparent;
   color: #fff;
   display: inline-block;
@@ -321,7 +320,7 @@ img {
 .mdx-wrapper code {
   background-color: hsl(244, 24%, 95%);
   padding: 0.25rem 0.5rem;
-  border-radius: 4px;
+  border-radius: 0.2rem;
   font-size: var(--small-font-size);
   font-family: "Courier New", monospace;
   color: var(--first-color);

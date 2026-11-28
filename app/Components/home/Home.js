@@ -31,8 +31,12 @@ const Home = () => {
 
           <HeaderSocials />
 
-          <a href="#contact" className="btn">
-            Contact Me
+          <a
+            href="resume/resume.pdf"
+            className="btn"
+            download="julian-shah-resume.pdf"
+          >
+            Download Resume
           </a>
           <ScrollDown />
         </div>
