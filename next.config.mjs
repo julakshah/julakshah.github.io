@@ -12,17 +12,11 @@ const nextConfig = {
   },
 
   // Turbopack configuration for MDX
-  experimental: {
-    turbo: {
-      rules: {
-        "*.mdx": {
-          loaders: ["@mdx-js/loader"],
-          as: "*.js",
-        },
-        "*.md": {
-          loaders: ["raw-loader"],
-          as: "*.js",
-        },
+  turbopack: {
+    rules: {
+      "*.md": {
+        loaders: ["raw-loader"],
+        as: "*.js",
       },
     },
   },
