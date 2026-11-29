@@ -167,6 +167,7 @@ img {
 
 .main {
   margin-left: 110px;
+  padding-bottom: 10rem;
 }
 
 @media screen and (max-width: 1024px) {
