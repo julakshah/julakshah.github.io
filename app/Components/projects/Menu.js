@@ -2,7 +2,7 @@ const Menu = [
   {
     id: 1,
     Image: "/images/PCBMilling.png",
-    title: "Electrical for Robotic Hand",
+    title: "Robotic Hand Hardware",
     category: "Integration",
     link: "/projects/robotic-hand",
   },
@@ -10,6 +10,8 @@ const Menu = [
     id: 2,
     Image: "/images/Voron.png",
     title: "FDM 3D Printer",
+    description:
+      "Built and tuned a CoreXY 3D printer from a kit, including wiring and firmware.",
     category: "Integration",
     link: "/projects/voron",
   },
@@ -23,14 +25,14 @@ const Menu = [
   {
     id: 4,
     Image: "/images/Eigenface.png",
-    title: "Facial Recognition",
+    title: "Eigen Facial Recognition",
     category: "Software",
     link: "/projects/facial-recognition",
   },
   {
     id: 5,
     Image: "/images/RobotArm.png",
-    title: "6-DOF Kinematics",
+    title: "6-DOF Inverse Kinematics",
     category: "Robotics",
     link: "/projects/kinova-kinematics",
   },
@@ -44,7 +46,7 @@ const Menu = [
   {
     id: 7,
     Image: "/images/Drone.png",
-    title: "Drone Perception & Navigation",
+    title: "Drone Mission Planning",
     category: "Robotics",
     link: "/projects/drone-perc-nav",
   },
@@ -58,16 +60,51 @@ const Menu = [
   {
     id: 9,
     Image: "/images/DeskOnDemand.png",
-    title: "Software For Swarm Robot Chair & Trashcan",
+    title: "Swarm Robot Chair & Trashcan",
     category: "Robotics",
     link: "/projects/desk-on-demand",
   },
   {
     id: 10,
     Image: "/images/GaussianGuy.png",
-    title: "Gaussian Splatting for 3D Reconstruction",
+    title: "Object Scan & Splat",
     category: "Robotics",
     link: "/projects/gaussian-guy",
+  },
+  {
+    id: 11,
+    Image: "/images/Snake.png",
+    title: "Snake CNN Deep-Q RL",
+    category: "Robotics",
+    link: "/projects/DeepQSnake",
+  },
+  {
+    id: 12,
+    Image: "/images/CinemaBot.png",
+    title: "Kinova Cinema Arm in Sim",
+    category: "Robotics",
+    link: "/projects/KinovaCinemaBot",
+  },
+  {
+    id: 13,
+    Image: "/images/IsaacsimScene.png",
+    title: "Sim-To-Real In Isaacsim",
+    category: "Robotics",
+    link: "/projects/gaussian-guy",
+  },
+  {
+    id: 14,
+    Image: "/images/Expectimax.png",
+    title: "MCTS: Graph Theory Project",
+    category: "Robotics",
+    link: "/projects/DeepQSnake",
+  },
+  {
+    id: 15,
+    Image: "/images/Papers.png",
+    title: "Undergraduate Thesis Proposal",
+    category: "Robotics",
+    link: "/projects/KinovaCinemaBot",
   },
 ];
 export default Menu;
