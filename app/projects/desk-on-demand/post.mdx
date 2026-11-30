@@ -1,4 +1,4 @@
-# Computer Vision and Robot Software for Desk on Demand Project
+# Desk On Demand
 
 _Julian Shah - 02/12/2025_
 
@@ -6,4 +6,227 @@ _Julian Shah - 02/12/2025_
 
 ### Project Goal
 
-## Architecture
+_By Ben Ricket, Nathaniel Banse, Alyssa Aranda, Lukas Littlejohn, and Julian Shah_
+
+We built an autonomous robotic chair and trashcan, both of which are eager to follow people (or each other) and patiently wait behind them. This solves the age-old problem of people being too lazy to walk to a chair, wishing one were immediately behind them instead. That target group raises another problem: litter. Given the strong correlation between people too lazy to walk to a chair and people too lazy to throw away their trash, we had to provide a convenient receptacle that would also follow the target individual.
+
+On a technical level, the project consists of two robots, a chair and a trash can. Both have the same control scheme (differential drive with two bi-directional driven wheels and casters on the back). Both also carry a Raspberry Pi to control them and an Intel RealSense depth camera for observing the environment.
+
+To detect and follow people, we implemented two methods: ArUco marker detection via OpenCV, which is computationally cheaper than detecting a human, and human detection via MediaPipe. Both return the 3D coordinates of the target relative to the robot, and the robot drives accordingly. The robots can also share the positions of the targets they see with each other. That isn't essential for simple following, but it opens the door to more complicated coordination schemes in the future.
+
+The robots are controlled by a script that runs locally on our computer and provides a heartbeat, so they only drive when we are able to stop them. At any moment we can override their movement and supply our own velocity commands to either robot. The robotic chair is also a fully functional chair, capable of supporting the full weight of a person while being reasonably comfortable and ergonomic.
+
+![Finalized chair](https://olincollege.github.io/pie-2025-03/desk-chair-on-demand/images/duckling_follow.jpg)
+
+<iframe
+  width="100%"
+  height="400"
+  src="https://www.youtube.com/embed/c71_gnccJls"
+  title="Desk On Demand demo video 1"
+  frameBorder="0"
+  allowFullScreen
+></iframe>
+
+### System Diagram
+
+![System diagram](https://olincollege.github.io/pie-2025-03/desk-chair-on-demand/images/system_diagram.png)
+
+### Goals
+
+In our design process, we outlined a set of goals centered on the mechanical, electrical, and software components of the project. Our initial goals, from the first review, were:
+
+**Mechanical**
+
+- Weld an aluminum frame for a chair.
+- Upholster the chair for comfort and to fit a wide range of people.
+- Build a durable drivetrain that can withstand the weight of a range of people sitting.
+- Make the drivetrain back-drivable.
+
+**Electrical**
+
+- Easily replaceable and serviceable components.
+- No or minimal visible wires.
+- Integrated e-stops.
+- Robot movements can be overridden by a human pushing it.
+
+**Software**
+
+- Localization relative to the followed person.
+- Communication of sensor data between the two robots.
+- Image processing to identify targets to follow.
+- Teleop control modes and software overrides.
+
+We also sketched a preliminary software architecture:
+
+![Early software diagram](https://olincollege.github.io/pie-2025-03/desk-chair-on-demand/images/early_software_diagram.png)
+
+By the end of the second review we had not added or removed any goals, and we never had to re-scope them drastically. Here is where we ended up:
+
+**Mechanical**
+
+- The aluminum frame is welded, supports weight, and works very well.
+- The chair has not been upholstered. We did study which chairs had more pleasant and ergonomic designs, and designed ours with a comfortable recline and soft wooden surfaces, which are (surprisingly) quite comfortable to sit in.
+- The drivetrain withstands all the weight we've put on it. It does not drive well with a person's weight on it, but that was outside the design goal: the robot only needs to approach a person and let them sit stationary.
+- The drivetrain is back-drivable, and the chair can be pushed in any direction when the motors aren't spinning.
+
+**Electrical**
+
+- Components are easily replaceable. The chair's electronics box is swappable after removing four screws, and the batteries are interchangeable.
+- Most wires are contained in the body of the chair and trash can, out of view, with connectors attaching sets of wires to the right pins. Future work would solder the wires to the motor leads and route the motor control wires through the aluminum frame.
+- The e-stop is mechanically integrated with the frame but not yet wired up. We would want to spec a relay for the e-stop to control, so we don't risk running more than the rated 10A through it.
+- A human pushing the robot can override its movement.
+
+**Software**
+
+- The robots localize themselves relative to a followed person and drive to approach them, using either ArUco markers or human detection via MediaPipe.
+- The two robots share camera data through the `/pose_updates` topic.
+- Image processing identifies ArUco markers and humans via OpenCV and MediaPipe.
+- Each robot can be controlled independently with keyboard input from a teleop controller script. Robots stop when the script's heartbeat drops out, and can be stopped almost immediately by pressing SPACE.
+
+### Decisions and Tradeoffs
+
+#### Having Multiple Robots
+
+This adds cost and requires inter-robot communication, but implementing that communication was one of our learning goals, and we found most of the expensive components for free. The simpler trash can also let us test our code as early as possible, since the metal chair frame was only drivable late in the project. Without the trash can for testing, integration would have been even harder.
+
+#### Using ROS2
+
+ROS2 is a fairly heavy middleware, is nontrivial to set up, and is picky about Ubuntu versions. These downsides were outweighed by the following:
+
+- ROS2 makes interprocess and inter-robot communication much easier than networking manually.
+- Both of us on software (Ben and Julian) were already familiar with it.
+- It provides `tf2`, a very convenient library for handling frame transforms.
+- ROS2 Humble provides a Docker image that lets us use the same environment on both Raspberry Pis.
+
+#### Not Integrating Encoders
+
+The final chair has no encoders. We bought encoders and spent many hours configuring them, reading the datasheet, and trying to interface with them, but the difficulty wasn't worth the time commitment near the end of the project. We ran into these issues:
+
+- Our encoders share the same I2C address, so reading them over I2C would require an I2C multiplexer. The alternative is PWM.
+- The Raspberry Pi 5 doesn't support kernel-level interrupts via the PiGPIO library, which makes reading PWM signals less accurate.
+- Configuring the encoders to output PWM is difficult. It requires desoldering a resistor from the board, flashing a script to an Arduino to configure the encoder, and carefully burning that configuration to write-once memory so it persists.
+- With the non-burned encoder, we still had trouble reading from it consistently.
+- We had only designed an encoder mount for the trash can, not the chair.
+
+#### Not Integrating LiDAR
+
+The LiDAR sensor is mounted on the final chair but not run. Interfacing with it wasn't difficult (we visualized its scans by the second review), but we never wrote software logic that accounted for obstacles. With no obstacle avoidance built into the chair or trash can, the LiDAR data wouldn't have been useful.
+
+#### Overall
+
+We're content with our progress. There are avenues left to explore, like integrating the sensors we skipped and supporting more interesting control modes, but we're proud of having built two functional robots, one of which doubles as a chair, that follow an ArUco marker or a human fairly well.
+
+<iframe
+  width="100%"
+  height="400"
+  src="https://www.youtube.com/embed/Kuj1wVJ1OWI"
+  title="Desk On Demand demo video 2"
+  frameBorder="0"
+  allowFullScreen
+></iframe>
+
+Links to the videos in case the embeds don't display: [Video 1](https://youtu.be/c71_gnccJls), [Video 2](https://youtu.be/Kuj1wVJ1OWI)
+
+## Mechanical
+
+### Trashbot V1
+
+To give our code as much time on physical hardware as possible, we began with a very simple bot. It had little thought put into wire management or electronics placement. All we needed was a testbed with the same fundamental architecture as the final trashbot and chair. It was so small that the battery didn't fit inside and had to sit on top. That shortened print times and made swapping fuses easier, but it was a big compromise for industrial design. There was also no place to mount a trashcan, which made it a pretty trash trashbot.
+
+Despite all that, it did its one job perfectly: it let the code team get used to the new hardware and proved the basic mechanical architecture we would use for the rest of the project. It also gave us a larger window of time to work on the chair and Trashbot V2.
+
+![Trashbot V1 CAD](https://olincollege.github.io/pie-2025-03/desk-chair-on-demand/images/TrashbotV1_CAD.png)
+
+### Trashbot V2
+
+Trashbot V2 was a complete do-over, built on a lot of feedback from the electrical and code teams. The biggest change was a larger footprint. That let us put the battery and power distribution board inside the robot, fit new H-bridge motor controllers, and mount the RealSense camera in the frame, which protects it and removes unsightly exposed cables. The larger footprint also let V2 actually carry a trashcan.
+
+The bigger size made one thing harder: manufacturing. We still wanted a 3D printed frame, but it no longer fit on a Prusa printer, so we split it into four pieces. That raised a new problem: how do you reconnect the pieces?
+
+Our plan was a laser-cut plate that each piece could screw into, combined with a laser-cut lid to make a strong chassis.
+
+![Trashbot V2 full CAD](https://olincollege.github.io/pie-2025-03/desk-chair-on-demand/images/TrashbotV2_full_CAD.png)
+
+The clock had other ideas. To move on to fabricating the chair, we used a different method to join the pieces. Inspired by RC glider wing designs, we used the large flat surface area of the frame to make a strong tape joint. It sounds odd, but you'd be surprised how strong it is.
+
+![Trashbot V2 top view](https://olincollege.github.io/pie-2025-03/desk-chair-on-demand/images/TrashbotV2_top_view_real.png)
+
+The new chassis gives us much more room for wire management and electronics. The wheels are now enclosed, which keeps up the high level of industrial design expected from trashcans. They are also a fair bit smaller, which slows the robot down and allows more precise control.
+
+### Chair Design
+
+Chair design started in parallel with Trashbot V2 so both could move along as quickly as possible. We began with a batch of sketches for chair ideas:
+
+![Chair sketches, set 1](https://olincollege.github.io/pie-2025-03/desk-chair-on-demand/images/Chair_sketches1.png)
+![Chair sketches, set 2](https://olincollege.github.io/pie-2025-03/desk-chair-on-demand/images/Chair_sketches2.png)
+
+As a team, we picked one design based on industrial design, manufacturability, and ease of assembly, then made more detailed sketches of it from several angles:
+
+![Final chair sketch](https://olincollege.github.io/pie-2025-03/desk-chair-on-demand/images/Chair_sketch_final.png)
+
+Then we moved on to CAD, which required two fun tools: 3D sketches and weldments.
+
+3D sketching is fundamentally the same as 2D sketching with more degrees of freedom. We need it because each tube of the chair has to be modeled in 3D space. To go from a 3D sketch to a final model, we use the SolidWorks Weldments tool, which uses predefined weldment profiles to turn any sketch line into a fully modeled tube. Once the initial tubes exist, the trim/extend tool keeps them from clipping into each other.
+
+The final CAD model:
+
+![Chair CAD](https://olincollege.github.io/pie-2025-03/desk-chair-on-demand/images/Chair_CAD.png)
+
+### Chair Fabrication
+
+Fabrication began with the frame. First we made a cut list. It doesn't need to be fancy as long as the critical dimensions are clearly called out. Using it, we cut all the tubing on a horizontal band saw. That took around 6 hours over 2 days.
+
+Next we prepped the tubes for welding. TIG welding is very sensitive to contamination, so the first step is removing anything that could cause it:
+
+1. **Wash off the coolant.** Clean the band saw coolant from the outside and inside of the tubes. Welding should melt all the way through the base metal for proper penetration, so any contamination on the back side of the weld gets drawn into the weld pool. Our coolant is water-based, so it rinses off easily.
+2. **Bevel the ends.** Use the belt sander to bevel the tube ends. This promotes better penetration and stronger welds. Because some welds get ground down for industrial design or fitup, the bevel also prevents shallow surface welds that would disappear when ground flush.
+3. **Rinse again** to remove aluminum dust and abrasive grit in or around the tube.
+4. **Degrease** to remove any oils our hands deposited on the surface.
+
+Is the aluminum ready to weld now? Nope. We still do a final wipe-down with acetone, followed by the most crucial step: preheating. Aluminum conducts heat much faster than steel, so welding cold material is very difficult. The pieces are hard to join, and the weld puddle lags behind the torch. The result is lumpy, shallow welds.
+
+How do we know what temperature to preheat to? All you need is a Sharpie. Thicker aluminum like ours generally requires a preheat between 300 and 400°F, and Sharpie ink begins to burn off at around 350°F. We draw a Sharpie line along both sides of the joint, then heat the area with a blowtorch until the line disappears.
+
+Then we laid down some beads. We fixtured the tubes for the side of the chair base to the table, preheated, and laid the first welds. Once each joint had its first welds, we unclamped the piece and finished the joints that had been inaccessible.
+
+Next we welded the seat back. It's also fixtured to the table, but it's much less complicated since there are no fancy angles.
+
+Then came grinding down some of the welds. It's sad but necessary: the industrial design gods would be angry about too many exposed welds, and it also improves the fit of the tubes that connect the two halves of the chair.
+
+After grinding both sides, we connected them. The crucial part is keeping everything square. I used a handy 90-degree clamp and a bit of elbow grease to flex tubes into place. The only part needing stranger fixturing was the seat back, which mounts at an odd angle to conform to the odd angles humans form.
+
+That left us with a finished frame. It isn't a comfortable chair or a fun robot yet, but it's certainly strong: it already withstands our entire team jumping on it.
+
+The last step before a complete chassis was welding on everything that turns a chair frame into a robot frame: motor mounts, side panels for the electronics compartment, and tabs, tabs, and more tabs. With those on, the chair chassis was complete.
+
+## Electrical
+
+### Design Ideology
+
+The electrical system was designed for repeatability and scalability. That let the chair and trash can share fundamentally the same electronics, despite differences in mechanical structure and motor power requirements.
+
+### High-Level Overview
+
+Our electrical system can be understood through this energy and data flow diagram:
+
+![Energy and data flow diagram](https://olincollege.github.io/pie-2025-03/desk-chair-on-demand/images/energy_flow.png)
+
+Each robot is powered by a single standalone battery: a 12V 7Ah LiFePO4 on the trash can and a 12V 5Ah sealed lead-acid on the chair.
+
+Battery power goes through a fuse box, which provides overcurrent protection and a convenient distribution point. From the fuse box, the 12V rail directly supplies the motor controllers, while a DC-DC buck converter steps 12V down to 5V for the Raspberry Pi.
+
+The Raspberry Pi supplies 3.3V logic power to the magnetic encoders and the logic side of the motor controllers through its GPIO headers. The Intel RealSense camera is powered from one of the Pi's USB ports, which also carries data.
+
+For data, the Pi communicates wirelessly with an external laptop responsible for high-level motion commands. The Pi sends its pose data (from AprilTags or MediaPipe person recognition) along with encoder feedback from the motors. From these inputs it generates motor control signals and sends them to the motor controllers over GPIO. Speed is controlled with PWM signals, and direction with a digital HIGH/LOW line.
+
+### Lower-Level Description
+
+Our electronics in more detail:
+
+![Electrical diagram](https://olincollege.github.io/pie-2025-03/desk-chair-on-demand/images/electrical_diagram.png)
+
+Battery power and ground connect directly to the main input terminals of the fuse box. Individual fused outputs supply the motor controller and the DC-DC buck converter. The motor controller has a 1A fuse on the trash can and a 35A fuse on the chair, because their motors draw very different power. The buck converter is protected by a 5A fuse in both systems.
+
+Fuse values were selected from the motor datasheets, with extra margin for the surge current at motor startup. The 5A buck converter fuse came from dividing the Raspberry Pi's recommended 25W power supply by our 12V input, which gives about 2A. The closest fuse we had on hand was 5A, which we deemed acceptable since we had powered the Pi from a 65W external supply.
+
+The buck converter output goes through an emergency stop (e-stop) switch for an additional layer of safety, then into the Pi's 5V power input. From the Pi, the motor controllers and magnetic encoders are
