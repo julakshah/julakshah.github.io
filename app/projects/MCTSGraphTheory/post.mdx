@@ -1,0 +1,173 @@
+# Expectimax Path Planning With Dynamic Obstacles
+
+_Julian Shah - MM/DD/YYYY_
+
+---
+
+### Project Goal
+
+This was a group project with Ben Ricket, Andrew Kurtz, and Zaraius Bilimoria. We compared several planners on a robot navigation problem. A unit-size robot has to cross a grid to a goal position, avoiding obstacles and keeping its path as short as possible. In the dynamic environments, every obstacle has a chance to move each timestep according to a known probability distribution.
+
+The team compared four approaches: Monte Carlo Tree Search (MCTS), Expectimax, A\*, and Labeled Real-Time Dynamic Programming (LRTDP). **My contribution was implementing Expectimax from scratch and comparing it against MCTS**, so this write-up focuses on that.
+
+[GitHub repo](https://github.com/julakshah/discrete-MCTS)
+
+![Dynamic dense map at T = 0 and T = 4, showing obstacles shifting between timesteps](/images/dynamic-dense-timesteps.png)
+
+## Problem Setup
+
+### Grid to Tree
+
+Each possible state following the robot's position is modeled as a node, and the edges between nodes are movement actions. The robot can move in eight directions. Cardinal moves (N, S, E, W) cost 1 and diagonal moves (NE, NW, SE, SW) cost √2.
+
+### Environments
+
+Every algorithm ran on four pre-seeded maps:
+
+- `static_sparse`
+- `dynamic_sparse`
+- `dynamic_dense`
+- `dynamic_wall_maze`
+
+We recorded steps taken, path distance, planning time, nodes visited, and simulation steps for each algorithm.
+
+### Obstacle Probability Density
+
+In dynamic environments, an obstacle's movement is better represented as a probability density (a field over the grid) than as a single predicted position. A known motion model spreads each obstacle's probability outward every timestep. In our example, an obstacle that is certain to be in one cell at time `t` has a 0.4 chance of staying put and 0.15 chance of moving to each neighbor at `t + 1`. By `t + 2` the probability is spread across a wider diamond of cells.
+
+![Probability density spreading over three timesteps from a motion model](/images/probability-density.png)
+
+This field is what lets the planner weigh how risky a cell will be at a future timestep. I used it in Expectimax, and A\* used it as well.
+
+## Architecture
+
+### How Expectimax Works
+
+Minimax assumes an adversary that minimizes your outcome. Expectimax replaces the adversary with **chance nodes**, which take the probability-weighted average of their children's values. The agent maximizes at its own nodes and averages at chance nodes, which suits an environment where obstacles move randomly rather than hostilely.
+
+```text
+expectimax(node, depth):
+    if node is terminal or depth == 0:
+        return heuristic(node)
+
+    if agent moves at node:
+        return max over children of expectimax(child, depth - 1)
+
+    if chance event at node:
+        return sum over children of P(child) * expectimax(child, depth - 1)
+```
+
+The basic algorithm has time complexity O(b^m) and space complexity O(b·m), where `b` is the branching factor and `m` is the maximum depth.
+
+### Using the Probability Field
+
+Branching over every possible combination of obstacle movements is far too expensive. Using the precomputed probability density field to score each cell's collision risk at each future timestep drastically decreases the computation. The planner searches over the robot's own actions and reads the expected obstacle risk straight from the field.
+
+### Tunable Parameters
+
+| Parameter         | Value | Effect                                                                                                    |
+| ----------------- | ----- | --------------------------------------------------------------------------------------------------------- |
+| Depth             | 10    | Higher depth makes the agent more cautious; lower depth makes it bolder.                                  |
+| Collision penalty | 100.0 | Pushes the agent further away from obstacles and walls.                                                   |
+| Replan frequency  | 2     | The planner replans every 2 steps. I didn't change this much.                                             |
+
+## Depth Tunes How Greedy the Planner Is
+
+Depth turned out to be the most important parameter. A high depth makes the robot cautious, while a low depth makes it bold.
+
+![Expectimax with high depth (left) and low depth (right) on the same dense map](/images/expectimax-depth-comparison.png)
+
+| Setting    | Steps | Distance | Planning time |
+| ---------- | ----- | -------- | ------------- |
+| High depth | 314   | 327.3    | 28.7 s        |
+| Low depth  | 194   | 220.5    | 0.3 s         |
+
+With high depth, the robot saw far enough ahead to avoid nearly every risk. It took long detours, doubled back on itself, and spent far more time planning. With low depth it cut more directly toward the goal, which gave shorter paths and much faster planning.
+
+## Results
+
+### Expectimax Across Scenarios
+
+On the sparse and dense dynamic maps, Expectimax reached the goal with fairly direct paths and low planning times.
+
+![Expectimax paths on four different maps](/images/expectimax-scenarios.png)
+
+| Map                | Steps | Distance | Planning time |
+| ------------------ | ----- | -------- | ------------- |
+| Static sparse      | 115   | 149.4    | 1.2 s         |
+| Dynamic sparse     | 146   | 175.8    | 0.1 s         |
+| Dynamic dense      | 179   | 203.4    | 1.0 s         |
+| Dynamic wall maze  | 500   | 505.0    | 3.4 s         |
+
+The wall maze was the failure case. The robot hit the 500-step limit having zigzagged back and forth in the top-left corner without finding its way through. Expectimax struggles in zigzagging environments unless the depth is high, and raising depth increases the number of operations exponentially.
+
+### Comparison With Other Planners
+
+All four algorithms ran on the same dense map in the same run. Here are two runs:
+
+**Run 1 (40 × 40 grid)**
+
+| Algorithm  | Steps | Distance | Planning time | Nodes visited | Sim. steps |
+| ---------- | ----- | -------- | ------------- | ------------- | ---------- |
+| LRTDP      | 39    | 55.15    | 21.531 s      | 184,521       | 184,521    |
+| MCTS       | 47    | 62.33    | 25.267 s      | 23,500        | 206,831    |
+| Expectimax | 47    | 59.84    | 0.407 s       | 226,856       | 0          |
+| A\*        | 45    | 58.67    | 1.068 s       | 263,678       | 0          |
+
+**Run 2**
+
+| Algorithm  | Steps | Distance | Planning time | Nodes visited | Sim. steps |
+| ---------- | ----- | -------- | ------------- | ------------- | ---------- |
+| LRTDP      | 39    | 48.77    | 81.56 s       | 25,000        | 117,477    |
+| MCTS       | 50    | 58.28    | 169.84 s      | 25,000        | 242,289    |
+| Expectimax | 50    | 52.49    | 0.380 s       | 212,732       | 0          |
+| A\*        | 34    | 43.94    | 1.059 s       | 84,523        | 0          |
+
+![All four algorithms' paths on the dynamic dense map](/images/algorithm-comparison.png)
+
+Expectimax planned in well under a second in both runs, while MCTS needed 25 and 170 seconds. In both runs Expectimax also produced a shorter path than MCTS (59.84 vs 62.33 in Run 1, and 52.49 vs 58.28 in Run 2). The cost is that Expectimax visits many more nodes. It explores broadly but never runs simulated rollouts, so its simulation-step count is zero.
+
+## Comparing to MCTS
+
+MCTS builds its tree from sequences of simulated actions called rollouts. Each iteration has four phases:
+
+1. **Selection:** choose a node to explore using the UCB formula, which balances exploration and exploitation.
+2. **Expansion:** add a new option to the tree.
+3. **Rollout:** simulate actions until termination and record the reward.
+4. **Backpropagation:** update the visit counts and total reward for every node from the root to the expanded node.
+
+MCTS is an anytime algorithm, so it returns its best current guess whenever you stop it. It handles large branching factors well and only requires the ability to simulate the game state. Its time complexity is O(N·d·b), linear in iterations, maximum depth, and branching factor.
+
+Our case caused several difficulties:
+
+- **Rollouts could be infinitely long**, so we set a maximum rollout length.
+- **Random rollouts rarely reach the goal**, so we added heuristics to score rollouts that don't naturally terminate.
+- **Open-loop vs closed-loop trees:** open-loop MCTS stores sequences of actions, which may correspond to different true states if obstacles move differently each time. Closed-loop MCTS stores true game states and uses chance nodes for the possible outcomes.
+
+Rollout policies tried: random, random from safe actions, and epsilon-greedy (greedy toward the goal with probability 1 − ε). Heuristics tried: none, progress toward the goal, remaining distance to the goal, and a collision-and-path-length penalty.
+
+What we saw:
+
+- Longer horizons made MCTS more wary of obstacles, so it took longer and less efficient paths. A myopic planner did better in these simple cases.
+- Open-loop MCTS performed decently when constrained by time, while closed-loop MCTS chose actions less consistently under time pressure because its tree is broader and shallower.
+
+In contrast, Expectimax has only two knobs that mattered (depth and collision penalty), and the probability field replaced the heuristics, rollout policy, and explore/exploit tuning that MCTS needed.
+
+## Conclusion
+
+**Expectimax** has more foresight than A\*, so it can produce smoother paths. It was fast and reliable on open maps, and the depth parameter gave a clear way to trade caution for speed. Its weakness is zigzagging environments like the wall maze, where it needs a high depth, and each extra level of depth increases computation exponentially.
+
+**MCTS** is simple in theory, but tuning it for this task was far more complex. We didn't have time to choose heuristics, rollout policies, and the explore/exploit tradeoff optimally. Longer rollouts made it conservative around obstacles and led to poor progress. It is likely strong if tuned well, but it is easy to incentivize improperly.
+
+For the other two planners, A\* plans the whole trajectory efficiently thanks to its heuristic, and LRTDP updates only the states relevant to the current policy and can converge to an optimal policy given more planning time.
+
+## References
+
+- [Monte Carlo tree search](https://en.wikipedia.org/wiki/Monte_Carlo_tree_search) - Wikipedia
+- [Expectimax Algorithm in Game Theory](https://www.geeksforgeeks.org/dsa/expectimax-algorithm-in-game-theory) - GeeksForGeeks
+- [Expectiminimax](https://en.wikipedia.org/wiki/Expectiminimax) - Wikipedia
+- [A\* search algorithm](https://en.wikipedia.org/wiki/A*_search_algorithm) - Wikipedia
+- [A\* Search Algorithm](https://www.geeksforgeeks.org/dsa/a-search-algorithm/) - GeeksForGeeks
+- [Advanced Lecture 4: Monte Carlo Tree Search](https://ocw.mit.edu/courses/16-412j-cognitive-robotics-spring-2016/resources/advanced-lecture-4-monte-carlo-tree-search/) - MIT OpenCourseWare
+- Bonet & Geffner (2003). _Labeled RTDP: Improving the Convergence of Real-Time Dynamic Programming_
+- Mausam & Kolobov (2012). _Planning with Markov Decision Processes: An AI Perspective_

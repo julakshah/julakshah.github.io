@@ -104,7 +104,7 @@ const Menu = [
     Image: "/images/Papers.png",
     title: "Undergraduate Thesis Proposal",
     category: "Robotics",
-    link: "/projects/KinovaCinemaBot",
+    link: "/projects/undergrad-research",
   },
 ];
 export default Menu;

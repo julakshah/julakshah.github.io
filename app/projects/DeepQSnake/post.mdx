@@ -1,0 +1,185 @@
+# Deep-Q Learning For Snake Using CNN For Policy
+
+_Julian Shah - 04/12/2026_
+
+---
+
+### Project Goal
+
+The goal of this project was to learn about reinforcement learning (RL) through implementation. I knew I wanted to apply RL to a game, and after lots of research, experimentation, and debugging, I ended up training a Deep Q-Network (DQN) to play the well-known Snake game.
+
+I originally wanted to apply RL to my favorite mobile game, A Slight Chance Of Sawblades. I quickly realized I would have to either adapt a game engine to interact with my program or recreate the game from scratch. That was outside the intended learning and beyond the time I had, so I pivoted to Snake, which already has RL implementations and a straightforward interface. That led me to Gymnasium, a common API format for RL that made model interaction with a game easy to implement. The pivot turned out to be a good call, since I wasn't prepared for the amount of work the RL pipeline, hyperparameter tuning, and unattended training would take.
+
+[GitHub repo](https://github.com/julakshah/snake-rl)
+
+## Environment
+
+### Gymnasium and Snake
+
+Gymnasium (maintained by the Farama Foundation) is an API standard for reinforcement learning that provides a consistent interface for interacting with environments. I used the `gymnasium-snake-game` package by lychanl, which has configurable reward signals, board size, and rendering options.
+
+The package provides pixel-based observations: at each step the agent receives an RGB image of the board rather than an abstract state vector. This makes the problem harder, since the network must learn to interpret raw pixels, but also more general and realistic.
+
+## Architecture
+
+### How DQN Works
+
+Deep Q-Network (DQN) combines classical Q-Learning with a neural network to handle environments with large state spaces.
+
+#### Q-Learning
+
+In RL, an agent interacts with an environment by observing a state, taking an action, and receiving a reward. The goal is to learn a policy, a mapping from states to actions, that maximizes cumulative future reward.
+
+Q-Learning defines a value function Q(s, a): the expected total future reward if you take action `a` in state `s` and act optimally from then on. With a perfect Q-function, acting optimally is trivial: always pick the action with the highest Q-value. The Q-function is updated using the Bellman equation:
+
+```text
+Q(s, a) = r + γ · max Q(s', a')
+                  a'
+```
+
+Here `r` is the immediate reward, `s'` is the next state, and `γ` is a discount factor that makes future rewards worth slightly less than immediate ones.
+
+#### The Problem with a Table
+
+Classical Q-Learning stores Q-values in a lookup table. That works for small environments, but Snake has an astronomically large number of possible states (every arrangement of the board), so a table is not feasible.
+
+DQN replaces the table with a neural network that takes the game state as input and outputs a Q-value for every possible action. The network is trained to minimize the difference between its predicted Q-values and the Bellman targets.
+
+#### Two Key Stabilization Tricks
+
+Naively training a Q-network is unstable because the training targets keep changing as the network updates. DQN introduces two fixes:
+
+1. **Experience Replay:** Rather than learning from each step immediately, transitions `(s, a, r, s')` are stored in a replay buffer. At each training step, a random batch is sampled from the buffer. This breaks correlations between consecutive steps and lets the agent reuse past experience.
+2. **Target Network:** Two copies of the network are maintained, a policy network and a target network. The target network computes the Bellman targets and is only updated every N episodes. This prevents the "moving target" problem, where the agent chases labels that shift at every step.
+
+#### Exploration vs Exploitation
+
+Early in training the network has no useful knowledge, so it should explore by taking random actions. Over time it should shift toward exploiting what it has learned. This is handled by ε-greedy action selection: with probability ε the agent takes a random action, otherwise it picks the action with the highest Q-value. ε starts at 1.0 (fully random) and decays each episode toward a floor of 0.05, so the agent never completely stops exploring.
+
+### CNNs Enable Pixel-Based Learning
+
+The agent receives a raw image of the board at each step, just as a human player would see it. Turning that image into something useful for decision-making is the job of a Convolutional Neural Network (CNN).
+
+A CNN is designed for image data. Rather than treating every pixel as an independent input, which would require an enormous number of parameters, it learns small filters (typically 3×3 grids of weights) that slide across the image and detect local patterns. Early layers detect simple features like edges and color boundaries, and deeper layers combine them into higher-level patterns. In Snake, this means the network can learn to recognize the snake's head, the food, the walls, and the body segments, all from raw pixels.
+
+The CNN in this project consists of two convolutional layers followed by a pooling layer:
+
+- The first convolutional layer applies 32 filters to the raw RGB input, producing 32 feature maps that highlight different low-level patterns across the board.
+- The second applies 64 filters to those feature maps, building more complex representations.
+- A `MaxPool2d` layer halves the spatial dimensions, reducing the 10×10 feature maps to 5×5. This makes the representation more compact and computationally efficient.
+- The output is flattened into a 1600-element vector and passed through two fully-connected layers, which map it to a Q-value for each of the four possible actions.
+
+Pixel-based learning is harder than using a simple state vector because the CNN must first learn what the pixels mean before it can learn how to act. It has no prior knowledge that a particular color represents food or a wall. This is why pixel-based DQN needs substantially more training episodes.
+
+## Implementation Challenges
+
+### Snake-v0 Deprecation
+
+The initial implementation used `Snake-v0`, the environment name shown in most of the package's documentation. Running it raised a `DeprecatedEnv` error:
+
+```text
+gymnasium.error.DeprecatedEnv: Environment version v0 for `Snake` is deprecated.
+Please use `Snake-v1` instead.
+```
+
+The fix was to change `Snake-v0` to `Snake-v1` in the `gymnasium.make()` call. That revealed a secondary issue: `v1` changed how the `dist_reward` parameter behaves. In `v0`, `dist_reward=None` disabled the distance-based reward. In `v1`, passing `None` crashes because the code does arithmetic on it. The fix was to pass `dist_reward=0.0` instead.
+
+### AdaptiveAvgPool2d on Apple MPS
+
+The original architecture used `AdaptiveAvgPool2d` to reduce the feature maps to a fixed 8×8 output before the fully-connected layers. On Apple Silicon (the MPS backend), this raises a `RuntimeError` when the input size isn't evenly divisible by the output size:
+
+```text
+RuntimeError: Adaptive pool MPS: input sizes must be divisible by output sizes.
+Non-divisible input sizes are not implemented on MPS device yet.
+```
+
+With a 10×10 board, the feature maps after two convolutional layers are 10×10, which isn't divisible by 8. The solution was to replace it with `MaxPool2d(kernel_size=2, stride=2)`, which halves both spatial dimensions deterministically. The fully-connected layer input size became 64 × 5 × 5 = 1600.
+
+### The dist_reward Problem
+
+Before fixing the reward structure, the agent was receiving per-step rewards in the range of -30 to -90, which made training essentially impossible. In `v1`, `dist_reward` behaves as a negative distance penalty rather than a small positive bonus, so at each step the agent was penalized in proportion to its distance from the food. On a 40×40 board this dominated everything else and left the agent no meaningful signal. Setting `dist_reward=0.0` and reducing the board to 10×10 resolved it.
+
+### The Living Bonus
+
+This was the most important change, and it took by far the longest to solve. Even with a clean reward structure (a bonus for food, -1.0 for death, 0.0 otherwise), the snake died almost immediately every episode, with rewards stuck at -1.0. The agent had no incentive to survive, so it never lasted long enough to stumble onto food. Without ever seeing a positive reward, the network had nothing to learn from.
+
+I added `living_bonus=0.1`, a small positive reward for every step survived. The agent gets a signal just for staying alive, so it learns that survival is good before it learns that food is better. That gave the network enough of a gradient to start improving, after which the larger food reward became discoverable.
+
+After adding the living bonus, rewards shifted from a flat -1.0 every episode to meaningful positive values within a few hundred episodes, with occasional high-scoring episodes. After that I could start tuning the parameters.
+
+## Hyperparameters
+
+| Parameter      | Value  | Reasoning                                                                                                                                                                                                                       |
+| -------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| EPISODES       | 6,000  | Pixel-based DQN needs substantially more episodes than vector-based RL. 1,000 is not enough; 6,000 (preferably more) gives the agent time to learn from its experiences.                                                         |
+| GAMMA          | 0.99   | High discount factor, so future rewards are almost as valuable as immediate ones. Appropriate for Snake, where the payoff (food) can be many steps away.                                                                         |
+| LR             | 1e-4   | Conservative learning rate to keep training stable.                                                                                                                                                                              |
+| BATCH_SIZE     | 64     | Standard batch size for DQN.                                                                                                                                                                                                     |
+| MEMORY_SIZE    | 10,000 | Large enough to hold diverse experiences across many episodes.                                                                                                                                                                   |
+| EPSILON_START  | 1.0    | Full random exploration at the start.                                                                                                                                                                                            |
+| EPSILON_END    | 0.05   | Never fully stop exploring; 5% random actions persist indefinitely.                                                                                                                                                              |
+| EPSILON_DECAY  | 0.9995 | Slower than the original 0.995. With 0.995, epsilon hits the floor around episode 600, far too early. With 0.9995 it reaches 0.05 around episode 6,000, giving a much longer exploration phase.                                  |
+| TARGET_UPDATE  | 100    | Syncing the target network every 10 episodes (the original value) was too frequent and destabilized training. Every 100 episodes gives the policy network time to improve before its weights are copied.                         |
+
+## Code Structure
+
+The project is split into two files intentionally:
+
+- **`train.py`** contains the full training pipeline: environment setup, network definition, the replay buffer, action selection, the training step, and the episode loop. It is self-contained, so someone can run it and get a trained model without needing anything else.
+- **`visualize.py`** contains the `TrainingStats` class and the `plot_training()` function. It's kept separate so the training script has no hard dependency on matplotlib. If visualization isn't needed (for example, on a remote server), it can simply not be imported. The stats tracker is lightweight, and the heavy plotting only happens at the end of training.
+
+The network definition:
+
+```python
+class DQN(nn.Module):
+    def __init__(self, in_channels, n_actions):
+        super().__init__()
+        self.net = nn.Sequential(
+            nn.Conv2d(in_channels, 32, kernel_size=3, stride=1, padding=1),
+            nn.ReLU(),
+            nn.Conv2d(32, 64, kernel_size=3, stride=1, padding=1),
+            nn.ReLU(),
+            nn.MaxPool2d(kernel_size=2, stride=2),
+            nn.Flatten(),
+            nn.Linear(64 * (obs_shape[0] // 2) * (obs_shape[1] // 2), 256),
+            nn.ReLU(),
+            nn.Linear(256, n_actions),
+        )
+
+    def forward(self, x):
+        return self.net(x)
+```
+
+The full source is in the [GitHub repo](https://github.com/julakshah/snake-rl).
+
+## Results
+
+After the key fixes (switching to `v1`, setting `dist_reward=0.0`, reducing the board to 10×10, adding `living_bonus=0.1`, slowing epsilon decay, and increasing episodes to 6,000), training showed clear improvement. Rewards moved from a flat -1.0 to a noisy but upward-trending signal, with individual episodes reaching +20 or higher. The rolling average reward kept improving through the training run, and the upward trend toward the end of the reward graph suggests the model would keep improving with more training.
+
+![DQN training stats: episode reward, epsilon, mean episode loss, and episode length over 6,000 episodes](/images/training_stats.png)
+
+## Future Work
+
+The most significant improvement would be to replace the pixel-based observation with a simple state vector.
+
+Currently the agent receives a 10×10×3 RGB image at each step, and the CNN must learn to interpret raw pixels before it can begin learning the game. This is expensive and slow; pixel-based DQN on Snake typically needs tens of thousands of episodes to show meaningful improvement.
+
+A state vector approach would instead extract the essential information directly from the game state and pass it to the network as a small array: danger straight ahead, danger to the left, danger to the right, direction of movement (4 booleans), and food direction relative to the head (4 booleans). This 11-element vector contains everything the agent needs to play Snake well, and a small fully-connected network trained on it can converge in a few hundred episodes rather than tens of thousands.
+
+The `gymnasium-snake-game` package doesn't support this natively, but Gymnasium's wrapper interface would allow the pixel observation to be intercepted and converted to a state vector before it reaches the agent. Given more time, this wrapper would be the first thing I'd implement. Faster learning would also allow a much higher number of episodes and further improve performance.
+
+## Conclusion
+
+In the end, I semi-successfully implemented DQN to play Snake using PyTorch and Gymnasium. Everything runs, but it isn't well tuned and takes a long time to train. I would have liked to train for 20,000+ episodes, but going from episode 5,000 to 6,000 alone takes over an hour, which I didn't have time for.
+
+The most practical lesson I'm taking away is that the reward function matters enormously: adding a small living bonus transformed a flat, non-learning agent into one that demonstrably improved over training. On my next RL task, I'll try to reason out everything the model should be doing, not just its objective. That should help me catch crucial but implicit objectives that my human mind overlooks. Overall, this project was an excellent learning experience and a chance to dip my toes into RL.
+
+## Acknowledgements
+
+- Lychanl. ["Gymnasium Snake Game" repository](https://github.com/lychanl/Gymnasium_Snake_Game) - GitHub
+- Adam Paszke & Mark Towers. ["Reinforcement Learning (DQN) Tutorial"](https://docs.pytorch.org/tutorials/intermediate/reinforcement_q_learning.html) - PyTorch
+- Jamesnorthfield. ["A Guide to Deep Q-Networks (DQNs)"](https://medium.com/@jamesnorthfield2001/a-guide-to-deep-q-networks-dqns-806f6f4805f4) - Medium
+- GeeksForGeeks. ["Deep Q-Learning in Reinforcement Learning"](https://www.geeksforgeeks.org/deep-learning/deep-q-learning/)
+- Farama Foundation. ["Gymnasium Documentation"](https://gymnasium.farama.org/)
+- Anant Mittal, Stev, and harsath. ["What is Adaptive Average Pooling and how does it work?"](https://stackoverflow.com/questions/58692476/what-is-adaptive-average-pooling-and-how-does-it-work) - Stack Overflow
+- Claude Sonnet 4.6 was used for editing grammar and spelling, and debugging code.
