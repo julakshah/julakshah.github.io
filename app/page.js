@@ -13,6 +13,7 @@ const page = () => {
         <Resume />
         <Portfolio />
       </main>
+      <footer className="footer" />
     </>
   );
 };

@@ -415,6 +415,11 @@ img {
   background-color: hsl(244, 24%, 97%);
 }
 
+@media screen and (max-width: 1024px) {
+  .footer {
+    margin-left: 0;
+  }
+}
 /* Responsive adjustments */
 @media screen and (max-width: 768px) {
   .mdx-wrapper {
