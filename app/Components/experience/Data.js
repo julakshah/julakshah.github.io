@@ -7,7 +7,7 @@ const Data = [
     icon: "icon-graduation",
     year: "2020 - 2024",
     title: "High School Diploma",
-    desc: "Began Lincon FRC Team (8248), Lincoln Film Club\n\nRelevant Coursework - Calc BC, Robotics, Computer Science",
+    desc: "Founding Member: Lincon FRC Team (8248), Lincoln Film Club",
   },
   {
     id: 2,
@@ -39,7 +39,7 @@ const Data = [
     icon: "icon-briefcase",
     year: "Sep 2024 - Present",
     title: "Robot Lab Researcher",
-    desc: "Autonomous Mission Control and Computer Vision",
+    desc: "Robot Reasoning Research\nAutonomous Mission Control and Computer Vision for Hydrofleet",
   },
   {
     id: 6,

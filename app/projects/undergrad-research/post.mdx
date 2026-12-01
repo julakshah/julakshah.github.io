@@ -1,9 +1,31 @@
-# Undergraduate Research Thesis Proposal And Initial Investigation
+# Undergraduate Research Proposal And Investigation
 
 _Julian Shah - 09/12/2026_
 
 ---
+_This project is still in progress as of 12/01/2026_
 
-### Project Goal
+After the last three years of various robotics projects I wanted to investigate the current state of robotic reasoning and propose a research question I can work on.
 
-## Architecture
+With the guidance of Victoria Preston, I did a literature review of fundametal papers by authors such as Stephanie Tellex and Nakul Gopalan who helped to contribute classic works such as the introduction of Generalized Grounding Graphs (G3s) and natural language inference. Alongside I worked through the Probalistic Robotics textbook by Thrun, Burgard, and Fox.
+
+Some of the papers:
+
+* [Understanding Natural Language Commands for Robotic Navigation and Mobile Manipulation](https://www.researchgate.net/publication/363512801_Understanding_Natural_Language_Commands_for_Robotic_Navigation_and_Mobile_Manipulation)
+* [Vision-and-Language Navigation: Interpreting visually-grounded navigation instructions in real environments](https://arxiv.org/abs/1711.07280)
+* [Do As I Can, Not As I Say: Grounding Language in Robotic Affordances](https://arxiv.org/abs/2204.01691)
+* [Understanding natural language commands for robotic navigation and mobile manipulation](https://ojs.aaai.org/index.php/AAAI/article/view/7979)
+* [Asking for Help Using Inverse Semantics](https://dspace.mit.edu/handle/1721.1/116010)
+* [Robots that use language](https://www.annualreviews.org/content/journals/10.1146/annurev-control-101119-071628)
+
+The review paper, Robots that use language by Tellex et al., was a milestone that largely seperates modern and prior efforts in robotic resoning. The main distinction I've observed is the exploitation of data in modern approaches. Instead, prior approaches exploited patterns and found data that fit those patterns. For example, G3s operate on Spatial Description Clauses (SDCs) which exploit sentence structure (like verbs v. nouns v. adjectives) to help robots navigate and find relationships.
+
+Take the sentence "Put the box on the brown table". SDCs might deconstruct to "Put", "the box", "on", "the brown table". This then allows for linking between them, through G3s, so that the robot can understand what it needs to do from just a string of previously meaningless words.
+
+Modern work takes a slightly different approach. Instead of creating frameworks that help with interpretation, they often leverage the ability of large dataset learning to "learn" their own frameworks for relational understanding. Due to the success of LLMs much of this work is leveraging advancements in text models to help reasong. However quickly limitations to this approach were found - struggles with grounding to robot affordances, difficulty with sensor integration, limited or unreliable data - and much of current work has focused on solving these issues.
+
+Creating physical data using learned approaches or simulators has been a motivating factor for groups like Google Deepmind and Nvidia to create Sora and IsaacSim and has spawned exciting approaches like NeRFs and Gaussian Splatting, and even new companies like World Labs from Fei-Fei Li. This allows for reinforcement learning or spawned data without the need for physical infrastructure beyond large amount of compute.
+
+On other fronts, researchers are working to move beyond the limitations in text. VLMs and VLAs are huge breakthroughs that embed images as vectors alongside text so that the chain-of-thought reasoning of text can be leveraged alongside what a robot actually sees and knows is in front of it.
+
+I've now finished the second draft of my research question and amd working on validating some aspects of it particularly in the audio space. Similarly to VL-style models, I am trying to integrate sound snippets into learned models to reinforce robot decision making for difficult to see tasks such as filling up a waterbottle or moving an item inside of a opaque box.
